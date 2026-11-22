@@ -7,6 +7,7 @@ import { parseLocation, translateLegacyHash } from './routes.js';
 import { loadRoutePayload, loadShell } from './content-load.js';
 
 const rootEl = document.getElementById('root');
+const ResearchCanvas = import.meta.env.DEV ? React.lazy(() => import('./features/canvas/ResearchCanvas.jsx')) : null;
 
 async function boot() {
   translateLegacyHash();
@@ -15,7 +16,8 @@ async function boot() {
   const route = parseLocation(window.location, shell.manifest);
   const extra = await loadRoutePayload(route, shell);
   const initialData = { ...shell, ...extra };
-  createRoot(rootEl).render(<App initialRoute={route} initialData={initialData} />);
+  const canvasEnabled = import.meta.env.DEV && import.meta.env.MODE === 'local-canvas' && location.hostname === '127.0.0.1';
+  createRoot(rootEl).render(<App initialRoute={route} initialData={initialData} canvasComponent={canvasEnabled ? ResearchCanvas : null} />);
 }
 
 boot();

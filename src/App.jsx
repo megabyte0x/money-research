@@ -128,6 +128,7 @@ export default class App extends React.Component {
       searchIndexLoaded: !!initial.searchIndexLoaded, discoveryLoaded: !!initial.discoveryLoaded, readerLoaded: !!initial.readerLoaded,
       route: props.initialRoute || { view: 'home' }, query: search.query, searchVol: search.volume,
       glq: '', collapsed: {}, copied: false, quote: null, askOpen: false,
+      canvasPrompt: null, canvasChange: null, canvasPicking: false,
       promptCopied: false, theme: null, loaded: !!initial.manifest?.length, headerH: 52, menuOpen: false,
       mobile: typeof window !== 'undefined' && window.innerWidth < 640,
       narrow: typeof window !== 'undefined' && window.innerWidth < 1120,
@@ -137,6 +138,7 @@ export default class App extends React.Component {
   headerRef = React.createRef();
   menuButtonRef = React.createRef();
   menuRef = React.createRef();
+  canvasButtonRef = React.createRef();
   stageObserver = null;
 
   // The header is one 52px row on desktop and wraps to two rows on a phone; every
@@ -159,6 +161,7 @@ export default class App extends React.Component {
     };
     window.addEventListener('pointerdown', this.onDown);
     this.onMenuEscape = (e) => {
+      if (e.key === 'Escape' && this.state.canvasPicking) this.setState({ canvasPicking: false });
       if (e.key === 'Escape' && this.state.menuOpen) {
         this.setState({ menuOpen: false }, () => this.menuButtonRef.current?.focus());
       }
@@ -217,7 +220,8 @@ export default class App extends React.Component {
     const search = searchState(location.search || location.hash);
     const extra = await loadRoutePayload(route, this.state);
     if (extra.glossary) this.prepareCorpus({ ...this.state, ...extra });
-    this.setState({ route, ...extra, collapsed: {}, quote: null, menuOpen: false, query: search.query, searchVol: search.volume }, () => this.scrollToSection());
+    this.setState({ route, ...extra, collapsed: {}, quote: null, menuOpen: false, query: search.query, searchVol: search.volume,
+      canvasPrompt: null, canvasChange: null, canvasPicking: false }, () => this.scrollToSection());
   }
   pageFromRoute(route = this.state.route) {
     if (route.view === 'home') return resolvePage({ kind: 'home' });
@@ -466,6 +470,59 @@ export default class App extends React.Component {
     this.setState({ promptCopied: true });
     clearTimeout(this.pt); this.pt = setTimeout(() => this.setState({ promptCopied: false }), 1600);
   }
+  openCanvas(quote, trigger) {
+    const main = document.getElementById('main-content');
+    const { text, target, href, secTitle, range } = quote || {};
+    const page = new URL(href || location.href);
+    const rect = quote?.rect || trigger.getBoundingClientRect();
+    const above = !!quote && rect.top > this.state.headerH + 150;
+    const context = [main.querySelector('h1')?.textContent, secTitle,
+      target && `Selected block (${target.tagName.toLowerCase()}): ${target.textContent.trim().slice(0, 1000)}`,
+      [...main.querySelectorAll('h2')].slice(0, 16).map(node => node.textContent.trim()).join(' · '),
+    ].filter(Boolean).join('\n');
+    const canvasPrompt = { target, text, range, page: page.pathname + page.hash, context, above, trigger,
+      x: rect.left + rect.width / 2, y: window.scrollY + (above ? rect.top - 8 : Math.max(rect.bottom + 8, this.state.headerH + 8)) };
+    this.setState({ canvasPrompt, canvasPicking: false, quote: null, askOpen: false });
+  }
+  closeCanvasPrompt = () => {
+    const { trigger, target } = this.state.canvasPrompt;
+    this.setState({ canvasPrompt: null }, () => {
+      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+      else if (target?.isConnected) document.getElementById('main-content').focus({ preventScroll: true });
+    });
+  };
+  applyCanvas = (prompt, result) => {
+    if (this.state.canvasPrompt !== prompt) return;
+    this.setState({ canvasPrompt: null, canvasChange: { prompt, result } });
+  };
+  restoreCanvas = () => {
+    const target = this.state.canvasChange?.prompt.target;
+    this.setState({ canvasChange: null, canvasPrompt: null }, () => {
+      if (target?.isConnected) {
+        document.getElementById('main-content').focus({ preventScroll: true });
+        target.scrollIntoView({ block: 'center', behavior: 'instant' });
+      }
+      else this.canvasButtonRef.current?.focus();
+    });
+  };
+  pickCanvasElement = event => {
+    if (!this.state.canvasPicking) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const element = event.target.closest('figure, svg, img, table, p, li, h1, h2, h3, section, [aria-label]') || event.target;
+    const target = element.closest('figure, table, li') || element;
+    const caption = target.querySelector('figcaption, title');
+    const text = [element.getAttribute('aria-label') || element.getAttribute('alt'), caption?.textContent || target.textContent]
+      .filter(Boolean).join('\n').replace(/\s+/g, ' ').trim();
+    const main = event.currentTarget;
+    const heading = element.closest('[id]');
+    const section = heading && heading !== main && main.contains(heading) ? heading :
+      [...main.querySelectorAll('h2[id]')].findLast(node => node.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const href = new URL(location.href);
+    href.hash = section?.id || '';
+    this.openCanvas({ text: text || `Page element: ${element.tagName.toLowerCase()}`, href,
+      target: target === main ? null : target, rect: target === main ? { left: event.clientX, width: 0, top: event.clientY, bottom: event.clientY } : target.getBoundingClientRect() });
+  };
   renderSelection() {
     const q = this.state.quote; if (!q) return null;
     const open = this.state.askOpen;
@@ -479,8 +536,10 @@ export default class App extends React.Component {
     if (!open) {
       return (
         <div data-quote-btn="1" style={{ ...box, display: 'flex', gap: 1 }}>
-          <button onClick={() => this.setState({ askOpen: true })}
-            style={s('background:var(--fg);color:var(--bg);padding:6px 10px;white-space:nowrap;font-size:11px')}>Ask ChatGPT ↗</button>
+          {this.props.canvasComponent ? <button onClick={event => this.openCanvas(q, event.currentTarget)}
+            style={s('background:var(--fg);color:var(--bg);padding:6px 10px;white-space:nowrap;font-size:11px')}>Ask canvas ✦</button> :
+            <button onClick={() => this.setState({ askOpen: true })}
+              style={s('background:var(--fg);color:var(--bg);padding:6px 10px;white-space:nowrap;font-size:11px')}>Ask ChatGPT ↗</button>}
           <a href={xUrl} target="_blank" rel="noopener"
             style={s('background:var(--fg);color:var(--bg);padding:6px 10px;white-space:nowrap;text-decoration:none;font-size:11px')}>Post on X ↗</a>
         </div>
@@ -683,10 +742,13 @@ export default class App extends React.Component {
       vals.searchSummary = st.query.trim().length < 2 ? 'Type at least two characters' : vals.searchResults.length + ' sections match “' + st.query.trim() + '”';
       vals.tocLabel = 'Search'; vals.toc = [];
     }
-    vals.onArticleMouseUp = () => {
+    vals.onArticleMouseUp = event => {
+      if (this.state.canvasPicking || this.state.canvasPrompt || event.target.closest('.rc-result')) return;
       const sel = window.getSelection(); const text = sel && sel.toString().trim();
-      if (!text || text.length < 12) return;
-      const rect = sel.getRangeAt(0).getBoundingClientRect();
+      if (!sel?.rangeCount || !text || (!this.props.canvasComponent && text.length < 12)) return;
+      const range = sel.getRangeAt(0);
+      if (!event.currentTarget.contains(range.commonAncestorContainer)) return;
+      const rect = range.getBoundingClientRect();
       // remember where the passage came from, so the question carries its own citation
       let sec = null;
       document.querySelectorAll('main h2[id]').forEach(h => { if (h.getBoundingClientRect().top <= rect.top + 1) sec = h.id; });
@@ -696,7 +758,10 @@ export default class App extends React.Component {
         ? ({ gold: 'Vol. I — Gold', after: 'Vol. II — After Gold', bitcoin: 'Vol. III — Bitcoin', zcash: 'Vol. IV — Zcash' }[cur.vol]) + ', chapter ' + Number(cur.num) + ' — ' + cur.title.replace(/^\d+\s+—\s+/, '')
         : 'Gold → Dollar → Crypto · research notes, ' + (VIEW_NAMES[r.view] || r.view);
       const href = cur ? location.origin + this.href(cur, sec) : location.origin + viewPath(r.view, sec);
-      this.setState({ quote: { text, x: rect.left + rect.width / 2, y: rect.top + window.scrollY - 40, label, secTitle, href }, askOpen: false, askQ: '', promptCopied: false });
+      const end = range.endContainer.nodeType === Node.ELEMENT_NODE ? range.endContainer : range.endContainer.parentElement;
+      const target = end?.closest('figure, table, li') || end?.closest('p, blockquote, h1, h2, h3, dd, section');
+      this.setState({ quote: { text, rect, target, range: this.props.canvasComponent ? range.cloneRange() : null,
+        x: rect.left + rect.width / 2, y: rect.top + window.scrollY - 40, label, secTitle, href }, askOpen: false, askQ: '', promptCopied: false });
     };
     vals.showContents = vals.toc.length > 0 || vals.isArticle;
     if (!vals.showContents) {
@@ -707,9 +772,12 @@ export default class App extends React.Component {
   }
   render() {
     const v = this.renderVals();
+    const Canvas = this.props.canvasComponent;
+    const { canvasPrompt, canvasChange, canvasPicking } = this.state;
+    const revisedPage = canvasChange?.result.layout === 'page';
     return (
       <div style={s('min-height:100vh;display:flex;flex-direction:column')}>
-        {v.isArticle && !v.isHub && <ReadingProgress />}
+        {v.isArticle && !v.isHub && !revisedPage && <ReadingProgress />}
         <header ref={this.headerRef} className="site-header" style={s("position:sticky;top:0;z-index:10;background:var(--bg);border-bottom:1px solid var(--rule);display:flex;align-items:center;font-family:'IBM Plex Mono',monospace;font-size:12px", { columnGap: v.headerGap, rowGap: '8px', padding: v.headerPad, height: v.headerHeight, minHeight: '52px' })}>
           <a href="/" style={s('text-decoration:none;white-space:nowrap;display:flex;gap:10px;align-items:center')}>
             <span style={s('width:7px;height:7px;border:1px solid var(--fg);display:inline-block')}></span>{v.brand}
@@ -720,6 +788,12 @@ export default class App extends React.Component {
           <div style={s('flex:1')}></div>
           <input type="search" placeholder="Search" value={v.query} onChange={v.onQuery} aria-label="Search the library"
             style={s('padding:6px 8px;font-size:12px;box-sizing:border-box;min-width:0;flex-shrink:1', { width: v.searchWidth })} />
+          {Canvas && <button type="button" data-quote-btn="1" className="site-menu-button" ref={this.canvasButtonRef}
+            aria-expanded={!!canvasPrompt} aria-pressed={canvasPicking} onClick={event => {
+              if (canvasPrompt) this.closeCanvasPrompt();
+              else if (canvasPicking) this.setState({ canvasPicking: false });
+              else this.openCanvas(this.state.quote, event.currentTarget);
+            }}>Canvas</button>}
           <div className="site-menu" ref={this.menuRef}>
             <button type="button" ref={this.menuButtonRef} className="site-menu-button" aria-expanded={!!this.state.menuOpen} aria-controls="site-menu-panel" onClick={() => this.setState(st => ({ menuOpen: !st.menuOpen }))}>{v.mobile ? 'Menu' : 'More'} <span aria-hidden="true">{this.state.menuOpen ? '▴' : '▾'}</span></button>
             <div id="site-menu-panel" className="site-menu-panel" hidden={!this.state.menuOpen}>
@@ -729,9 +803,14 @@ export default class App extends React.Component {
             </div>
           </div>
         </header>
-        <div style={s('display:grid;gap:0;flex:1', { gridTemplateColumns: v.shellCols })}>
-          <main id="main-content" style={s('padding:40px clamp(16px,4vw,56px) 120px;max-width:820px;width:100%;box-sizing:border-box;justify-self:center;min-width:0')} onMouseUp={v.onArticleMouseUp}>
-
+        {canvasPicking && <p className="rc-pick-hint" role="status" style={{ top: this.state.headerH }}>Click something on the page to ask about it. Press Escape to cancel.</p>}
+        <div style={s('display:grid;gap:0;flex:1', { gridTemplateColumns: revisedPage ? 'minmax(0, 1fr)' : v.shellCols })}>
+          <main id="main-content" tabIndex={Canvas ? -1 : undefined} data-canvas-page={revisedPage || undefined} className={canvasPicking ? 'rc-picking' : undefined}
+            style={s('padding:40px clamp(16px,4vw,56px) 120px;width:100%;box-sizing:border-box;justify-self:center;min-width:0', { maxWidth: revisedPage ? 1180 : 820 })}
+            onMouseUp={v.onArticleMouseUp} onClickCapture={canvasPicking ? this.pickCanvasElement : undefined}>
+            {Canvas && canvasChange && <React.Suspense fallback={null}>
+              <Canvas key={canvasChange.result.id} change={canvasChange} onRestore={this.restoreCanvas} />
+            </React.Suspense>}
             {v.isNotFound && <div className="intro-page"><h1>Page not found</h1><p>This address is not a published Money Research page.</p><nav className="reader-actions"><a href="/">Money Research home →</a></nav></div>}
 
             {v.isHome && <HomePage v={v} />}
@@ -796,7 +875,7 @@ export default class App extends React.Component {
 
           </main>
 
-          <aside style={s("border-left:1px solid var(--rule);position:sticky;overflow-y:auto;padding:28px 24px 40px 20px;font-family:'IBM Plex Mono',monospace;font-size:11.5px;line-height:1.5", { display: v.rightDisplay, top: v.stickyTop, height: v.asideHeight })}>
+          <aside style={s("border-left:1px solid var(--rule);position:sticky;overflow-y:auto;padding:28px 24px 40px 20px;font-family:'IBM Plex Mono',monospace;font-size:11.5px;line-height:1.5", { display: revisedPage ? 'none' : v.rightDisplay, top: v.stickyTop, height: v.asideHeight })}>
             <div style={s('color:var(--mut);margin-bottom:12px')}>{v.tocLabel}</div>
             <div style={s('display:flex;flex-direction:column;gap:6px')}>
               {v.toc.map((t, i) => (
@@ -807,6 +886,10 @@ export default class App extends React.Component {
         </div>
         <SiteFooter />
         {this.renderSelection()}
+        {Canvas && canvasPrompt && <React.Suspense fallback={null}>
+          <Canvas prompt={canvasPrompt} previous={canvasChange?.result} onApply={this.applyCanvas} onClose={this.closeCanvasPrompt}
+            onPick={revisedPage ? undefined : () => this.setState({ canvasPrompt: null, canvasPicking: true })} />
+        </React.Suspense>}
       </div>
     );
   }

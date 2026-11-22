@@ -6,6 +6,9 @@
   "scripts": {
     "predev": "node scripts/build-content.mjs && node scripts/build-og-cards.mjs",
     "dev": "vite",
+    "canvas:setup": "node scripts/canvas-runtime/setup.mjs",
+    "predev:canvas": "npm run predev",
+    "dev:canvas": "vite --mode local-canvas --host 127.0.0.1",
     "test": "node --test --test-isolation=none tests/*.test.mjs",
     "test:build": "node --test tests/static-output.test.mjs",
     "build": "node scripts/build-content.mjs && node scripts/build-og-cards.mjs && vite build && node scripts/prerender.mjs",

@@ -48,6 +48,22 @@ npm run test:build
 npm run preview
 ```
 
+## Local research canvas
+
+On your own machine, use Node.js 22.18+ and a desktop credential store (macOS Keychain, Windows Credential Manager, or an unlocked Linux Secret Service). Then run:
+
+```sh
+npm ci
+npm run canvas:setup
+npm run dev:canvas
+```
+
+Open the `127.0.0.1` address printed by Vite. Select a passage and click **Ask canvas**. A small **Ask anything** prompt appears next to the selection; press Enter or click **Send**. The header **Canvas** button lets you ask about the full page or **Pick from page** to ask about a chart, image, or other element. On first use, click **Sign in with ChatGPT** and grant eligible plan usage. This is a separate consent in your existing account, not an API key or a copy of Codex CLI credentials. You can revoke consent in ChatGPT Settings. If the default model isn't available on your plan, set `RESEARCH_CANVAS_MODEL` to a supported Codex model ID before starting Vite.
+
+Try “Which events most changed gold’s role as money?” You don’t need to ask for a timeline. Nanocode uses the page, your selection, the previous change, and excerpts from the published library to choose a useful explanation: a timeline, animated flow, comparison, vector illustration, or plain text. It can add a component next to the selection, replace the selected block, or recompose the current page’s reading area. **Restore original** undoes the current change. Nothing is written to the published site or saved across navigation. The site renders only validated data, never model-authored HTML or scripts. Raster image generation is not supported by this ChatGPT plan integration.
+
+The canvas server listens on the loopback interface only and is absent from normal builds. Don't expose it through a public proxy, tunnel, or deployment. No Cloudflare or OpenAI API key is required.
+
 ## Deploy
 
 Production targets Cloudflare Workers Static Assets at **https://goldtozcash.com**.
