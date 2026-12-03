@@ -46,17 +46,35 @@ function Citation({ item, sources, sourceId }) {
 }
 
 function Illustration({ shapes, count, active }) {
+  const arrowId = useId();
   const drawings = shapes.slice(0, 80).flatMap((shape, index) => {
-    const { kind, x, y, x2, y2, r, width, height, tone } = shape || {};
+    const { kind, x, y, x2, y2, r, width, height, tone, label } = shape || {};
     const inRange = (value, max) => Number.isFinite(value) && value >= 0 && value <= max;
     if (!inRange(x, 640) || !inRange(y, 360)) return [];
     const color = tone === 'accent' || tone === 'muted' ? tone : 'ink';
     const props = { className: `rc-shape-${color}`, strokeWidth: 2 };
-    if (kind === 'circle' && inRange(r, 320) && r > 0) return <circle key={index} {...props} cx={x} cy={y} r={r} />;
-    if (kind === 'rect' && inRange(width, 640) && inRange(height, 360) && width > 0 && height > 0) {
-      return <rect key={index} {...props} x={x} y={y} width={width} height={height} />;
+    const caption = typeof label === 'string' && label.trim() ? label.trim().slice(0, kind === 'text' ? 64 : 28) : '';
+    if (kind === 'circle' && inRange(r, 320) && r > 0) {
+      return <g key={index}>
+        <circle {...props} cx={x} cy={y} r={r} />
+        {caption && <text className="rc-shape-label" x={x} y={y} textAnchor="middle" dominantBaseline="central">{caption}</text>}
+      </g>;
     }
-    if (kind === 'line' && inRange(x2, 640) && inRange(y2, 360)) return <line key={index} {...props} x1={x} y1={y} x2={x2} y2={y2} />;
+    if (kind === 'rect' && inRange(width, 640) && inRange(height, 360) && width > 0 && height > 0) {
+      return <g key={index}>
+        <rect {...props} x={x} y={y} width={width} height={height} rx={3} />
+        {caption && <text className="rc-shape-label" x={x + width / 2} y={y + height / 2} textAnchor="middle" dominantBaseline="central">{caption}</text>}
+      </g>;
+    }
+    if ((kind === 'line' || kind === 'arrow') && inRange(x2, 640) && inRange(y2, 360)) {
+      return <g key={index}>
+        <line {...props} x1={x} y1={y} x2={x2} y2={y2} markerEnd={kind === 'arrow' ? `url(#${arrowId})` : undefined} />
+        {caption && <text className="rc-shape-label rc-shape-edge-label" x={(x + x2) / 2} y={(y + y2) / 2 - 11} textAnchor="middle">{caption}</text>}
+      </g>;
+    }
+    if (kind === 'text' && caption) {
+      return <text key={index} className={`rc-shape-label rc-shape-text-${color}`} x={x} y={y} textAnchor="middle" dominantBaseline="central">{caption}</text>;
+    }
     return [];
   });
 
@@ -67,10 +85,15 @@ function Illustration({ shapes, count, active }) {
     y: 80 + Math.floor(index / 4) * 100,
   }));
   return <svg className="rc-illustration" viewBox="0 0 640 360" role="img"
-    aria-label={drawings.length ? 'Geometric illustration; see the accompanying explanation' : 'Numbered map of illustration notes'}>
+    aria-label={drawings.length ? 'Diagram illustration; see the accompanying explanation' : 'Numbered map of illustration notes'}>
+    <defs>
+      <marker id={arrowId} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" className="rc-arrow-head" />
+      </marker>
+    </defs>
     {drawings.length ? drawings : <>
       <polyline className="rc-map-line" points={nodes.map(node => `${node.x},${node.y}`).join(' ')} />
-      {nodes.map(({ x, y }, index) => <g key={index} className={index === slot ? 'rc-map-current' : ''}>
+      {nodes.map(({ x, y }, index) => <g key={index} className={index === slot ? 'rc-map-node rc-map-current' : 'rc-map-node'}>
         <circle cx={x} cy={y} r="28" />
         <text x={x} y={y} textAnchor="middle" dominantBaseline="central">{active - slot + index + 1}</text>
       </g>)}
@@ -257,7 +280,7 @@ function Prompt({ prompt, previous, onApply, onClose, onPick }) {
     setError('');
     try {
       const history = previous ? [previous] : [];
-      const data = await request('ask', signal, { question: value, selection: prompt.text, page: prompt.page, context: prompt.context, history });
+      const data = await request('ask', signal, { question: value, selection: prompt.text, page: prompt.page, context: prompt.context, links: prompt.links || [], history });
       if (!signal.aborted) onApply(prompt, { ...data, question: value, id: crypto.randomUUID() });
     } catch (err) {
       if (!signal.aborted) {

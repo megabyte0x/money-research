@@ -145,7 +145,12 @@
 .rc-shape-accent { fill: var(--mark); stroke: var(--rc-accent); }
 .rc-shape-ink { fill: var(--soft); stroke: var(--fg); }
 .rc-shape-muted { fill: var(--soft); stroke: var(--mut); }
-.rc-illustration g circle { fill: var(--bg); stroke: var(--fg); stroke-width: 2; }
-.rc-illustration g.rc-map-current circle { fill: var(--mark); stroke-width: 4; }
+.rc-illustration g.rc-map-node circle { fill: var(--bg); stroke: var(--fg); stroke-width: 2; }
+.rc-illustration g.rc-map-node.rc-map-current circle { fill: var(--mark); stroke-width: 4; }
 .rc-illustration text { fill: var(--fg); font: 23px var(--rc-mono); }
+.rc-illustration text.rc-shape-label { font: 11px/1.2 var(--rc-mono); fill: var(--fg); }
+.rc-illustration text.rc-shape-edge-label { font-size: 10px; }
+.rc-illustration text.rc-shape-text-accent { fill: var(--rc-accent); font-weight: 600; }
+.rc-illustration text.rc-shape-text-muted { fill: var(--mut); }
+.rc-arrow-head { fill: var(--fg); }
 .rc-map-line { fill: none; stroke: var(--mut); stroke-width: 2; stroke-dasharray: 4 6; }

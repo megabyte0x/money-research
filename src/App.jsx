@@ -476,11 +476,24 @@ export default class App extends React.Component {
     const page = new URL(href || location.href);
     const rect = quote?.rect || trigger.getBoundingClientRect();
     const above = !!quote && rect.top > this.state.headerH + 150;
-    const context = [main.querySelector('h1')?.textContent, secTitle,
-      target && `Selected block (${target.tagName.toLowerCase()}): ${target.textContent.trim().slice(0, 1000)}`,
-      [...main.querySelectorAll('h2')].slice(0, 16).map(node => node.textContent.trim()).join(' · '),
-    ].filter(Boolean).join('\n');
-    const canvasPrompt = { target, text, range, page: page.pathname + page.hash, context, above, trigger,
+    const container = target?.closest('article, section, .reader-summary, .reader-history-stage, [id]');
+    const sectionScope = container && container !== main ? container : target?.parentElement;
+    const heading = secTitle || sectionScope?.querySelector('h2, h3, h4')?.textContent?.trim();
+    const collectLinks = node => [...(node?.querySelectorAll('a[href]') || [])]
+      .map(link => { try { const u = new URL(link.href, location.origin); return u.origin === location.origin ? u.pathname : ''; } catch { return ''; } })
+      .filter(path => path && path !== '/');
+    const links = [...new Set([...collectLinks(sectionScope), ...collectLinks(main)])].slice(0, 10);
+    const pageText = [...main.children]
+      .filter(child => !child.classList.contains('rc-result'))
+      .map(child => child.innerText || child.textContent || '')
+      .join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 6000);
+    const context = [
+      main.querySelector('h1')?.textContent?.trim() && `Page title: ${main.querySelector('h1').textContent.trim()}`,
+      heading && `Current section: ${heading}`,
+      sectionScope && `Surrounding section:\n${(sectionScope.innerText || sectionScope.textContent || '').trim().slice(0, 1800)}`,
+      pageText && `Page content:\n${pageText}`,
+    ].filter(Boolean).join('\n\n').slice(0, 8000);
+    const canvasPrompt = { target, text, range, page: page.pathname + page.hash, context, links, above, trigger,
       x: rect.left + rect.width / 2, y: window.scrollY + (above ? rect.top - 8 : Math.max(rect.bottom + 8, this.state.headerH + 8)) };
     this.setState({ canvasPrompt, canvasPicking: false, quote: null, askOpen: false });
   }
