@@ -152,6 +152,12 @@ export function vercelConfig(manifest = []) {
   return {
     $schema: 'https://openapi.vercel.sh/vercel.json',
     trailingSlash: true,
+    functions: {
+      'api/canvas/index.js': {
+        maxDuration: 60,
+        includeFiles: 'public/content/{shell,search-index}.json',
+      },
+    },
     redirects: redirectRules(manifest),
     headers: [
       {

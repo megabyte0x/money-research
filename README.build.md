@@ -48,21 +48,20 @@ npm run test:build
 npm run preview
 ```
 
-## Local research canvas
+## Nanocode research canvas
 
-On your own machine, use Node.js 22.18+ and a desktop credential store (macOS Keychain, Windows Credential Manager, or an unlocked Linux Secret Service). Then run:
+Any visitor can connect their own ChatGPT subscription via Nanocode’s Codex device login (`auth.openai.com/codex/device`) without an OpenAI API key. Both the Vercel deployment (`api/canvas/index.js`) and local Vite dev (`npm run dev`) run the same Nanocode WASM runtime and route model requests to `chatgpt.com/backend-api/codex/responses` using that visitor’s own `HttpOnly` session cookie.
+
+To run locally (Node.js 22.18+):
 
 ```sh
 npm ci
-npm run canvas:setup
-npm run dev:canvas
+npm run dev
 ```
 
-Open the `127.0.0.1` address printed by Vite. Select a passage and click **Ask canvas**. A small **Ask anything** prompt appears next to the selection; press Enter or click **Send**. The header **Canvas** button lets you ask about the full page or **Pick from page** to ask about a chart, image, or other element. On first use, click **Sign in with ChatGPT** and grant eligible plan usage. This is a separate consent in your existing account, not an API key or a copy of Codex CLI credentials. You can revoke consent in ChatGPT Settings. If the default model isn't available on your plan, set `RESEARCH_CANVAS_MODEL` to a supported Codex model ID before starting Vite.
+Select any passage and click **Ask canvas** (or click **Canvas** in the header). On first use, click **Connect ChatGPT**, open the `auth.openai.com/codex/device` link, and enter the one-time code shown in the prompt. Once linked, type any question into **Ask anything** and press Enter or click **Send**. Nanocode uses the current page, selection, and published library to insert an interactive timeline, animated flow, comparison, vector illustration, or text directly onto the page — or recompose the full reading area. **Restore original** undoes the change, and **Disconnect ChatGPT** clears your session cookie.
 
-Try “Which events most changed gold’s role as money?” You don’t need to ask for a timeline. Nanocode uses the page, your selection, the previous change, and excerpts from the published library to choose a useful explanation: a timeline, animated flow, comparison, vector illustration, or plain text. It can add a component next to the selection, replace the selected block, or recompose the current page’s reading area. **Restore original** undoes the current change. Nothing is written to the published site or saved across navigation. The site renders only validated data, never model-authored HTML or scripts. Raster image generation is not supported by this ChatGPT plan integration.
-
-The canvas server listens on the loopback interface only and is absent from normal builds. Don't expose it through a public proxy, tunnel, or deployment. No Cloudflare or OpenAI API key is required.
+On Vercel, set `PLAN_SECRET` (a random 32+ character string) in project environment variables to seal session cookies with AES-256-GCM. Optionally set `RESEARCH_CANVAS_MODEL` to override the default Codex model (`gpt-6-luna`).
 
 ## Deploy
 

@@ -74,6 +74,11 @@
 .rc-prompt [type='submit']:hover:not(:disabled) { background: var(--bg); color: var(--fg); }
 .rc-prompt-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0 0; font: 12px/1.4 var(--rc-mono); }
 .rc-prompt-meta [role='alert'] { padding: 4px 6px; background: var(--mark); }
+.rc-device { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; width: 100%; }
+.rc-code { padding: 2px 6px; border: 1px solid var(--fg); background: var(--soft); font-weight: 600; letter-spacing: .06em; }
+.rc-device a { color: var(--fg); text-underline-offset: 2px; }
+.rc-prompt .rc-link-btn { min-height: 28px; padding: 2px 6px; border-color: transparent; color: var(--mut); margin-inline-start: auto; }
+.rc-prompt .rc-link-btn:hover:not(:disabled) { color: var(--fg); border-color: var(--rule); }
 
 [data-canvas-page] > :not(.rc-result), [data-canvas-replaced] { display: none !important; }
 [data-canvas-page] .rc-result { margin-top: 0; }

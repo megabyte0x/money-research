@@ -37,13 +37,11 @@ function preloadBodyFont() {
   };
 }
 
-export default defineConfig(({ command, mode }) => ({
-  plugins: [react(), rebuildContentOnEdit(), preloadBodyFont(), command === 'serve' && mode === 'local-canvas' && {
-    name: 'local-research-canvas',
-    config() { return { server: { cors: false } }; },
+export default defineConfig(({ command }) => ({
+  plugins: [react(), rebuildContentOnEdit(), preloadBodyFont(), command === 'serve' && {
+    name: 'research-canvas-api',
     async configureServer(server) {
-      if (server.config.server.host !== '127.0.0.1') throw new Error('Run npm run dev:canvas without overriding its loopback host.');
-      const runtime = new URL('./scripts/canvas-runtime/local.mjs', import.meta.url).href;
+      const runtime = new URL('./scripts/canvas-server.mjs', import.meta.url).href;
       const { canvasMiddleware } = await import(runtime);
       server.middlewares.use(canvasMiddleware(server.config.root));
     },

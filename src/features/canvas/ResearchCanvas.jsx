@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import './canvas.css';
 
 const FORMATS = { timeline: 'Timeline', flow: 'Process flow', compare: 'Comparison', illustration: 'Illustration' };
-const ENDPOINT = '/__research_canvas/';
+const ENDPOINT = '/api/canvas/?action=';
 
 function safeHref(value) {
   if (typeof value !== 'string' || !value.trim()) return null;
@@ -15,14 +15,17 @@ function safeHref(value) {
   }
 }
 
-async function request(path, signal, body) {
-  const response = await fetch(ENDPOINT + path, {
+async function request(action, signal, body) {
+  const response = await fetch(ENDPOINT + action, {
+    credentials: 'same-origin',
     signal,
     ...(body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   });
   const data = await response.json().catch(() => null);
   if (!response.ok || !data || typeof data.error === 'string') {
-    throw new Error(data?.error || `Local Nanocode request failed (${response.status}).`);
+    const err = new Error(data?.error || `Nanocode request failed (${response.status}).`);
+    err.status = response.status;
+    throw err;
   }
   return data;
 }
@@ -163,9 +166,11 @@ function Prompt({ prompt, previous, onApply, onClose, onPick }) {
   const controller = useRef(null);
   const input = useRef(null);
   const [question, setQuestion] = useState('');
-  const [connected, setConnected] = useState(null);
+  const [auth, setAuth] = useState(null);
   const [pending, setPending] = useState('status');
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
+  const connected = auth?.state === 'authenticated';
 
   useLayoutEffect(() => {
     if (!prompt.range || !CSS.highlights || !window.Highlight) return;
@@ -177,29 +182,70 @@ function Prompt({ prompt, previous, onApply, onClose, onPick }) {
     const session = new AbortController();
     controller.current = session;
     request('status', session.signal).then(data => {
-      if (!session.signal.aborted) setConnected(data.connected);
+      if (!session.signal.aborted) setAuth(data);
     }).catch(err => {
       if (!session.signal.aborted) setError(err.message);
     }).finally(() => { if (!session.signal.aborted) setPending(''); });
     return () => session.abort();
   }, []);
 
+  useEffect(() => {
+    if (auth?.state !== 'pending') return;
+    const delay = Math.max(1000, Math.min(auth.poll_after_ms || 5000, 30_000));
+    const timer = window.setTimeout(() => {
+      const signal = controller.current?.signal;
+      if (!signal || signal.aborted) return;
+      request('status', signal).then(data => {
+        if (signal.aborted) return;
+        setAuth(data);
+        if (data.state === 'authenticated') {
+          setError('');
+          input.current?.focus();
+        }
+      }).catch(err => {
+        if (!signal.aborted) setError(err.message);
+      });
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [auth]);
+
   async function connect() {
     if (pending) return;
     const signal = controller.current.signal;
     setPending('connect');
     setError('');
+    setCopied(false);
     try {
       const data = await request('connect', signal, {});
-      if (!signal.aborted) {
-        setConnected(data.connected);
-        input.current?.focus();
-      }
+      if (!signal.aborted) setAuth(data);
     } catch (err) {
       if (!signal.aborted) setError(err.message);
     } finally {
       if (!signal.aborted) setPending('');
     }
+  }
+
+  async function disconnect() {
+    if (pending) return;
+    const signal = controller.current.signal;
+    setPending('disconnect');
+    setError('');
+    try {
+      const data = await request('disconnect', signal, {});
+      if (!signal.aborted) setAuth(data);
+    } catch (err) {
+      if (!signal.aborted) setError(err.message);
+    } finally {
+      if (!signal.aborted) setPending('');
+    }
+  }
+
+  function copyCode() {
+    if (!auth?.user_code || !navigator.clipboard) return;
+    navigator.clipboard.writeText(auth.user_code).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    }).catch(() => {});
   }
 
   async function ask(event) {
@@ -214,11 +260,18 @@ function Prompt({ prompt, previous, onApply, onClose, onPick }) {
       const data = await request('ask', signal, { question: value, selection: prompt.text, page: prompt.page, context: prompt.context, history });
       if (!signal.aborted) onApply(prompt, { ...data, question: value, id: crypto.randomUUID() });
     } catch (err) {
-      if (!signal.aborted) setError(err.message);
+      if (!signal.aborted) {
+        if (err.status === 401) setAuth({ state: 'signed_out' });
+        setError(err.message);
+      }
     } finally {
       if (!signal.aborted) setPending('');
     }
   }
+
+  const showConnect = !pending && (auth?.state === 'signed_out' || auth?.state === 'expired');
+  const showDevice = !pending && auth?.state === 'pending' && auth.user_code;
+  const showMeta = pending || showConnect || showDevice || connected || (!prompt.target && onPick) || error;
 
   return <form className="rc-prompt" data-quote-btn="1" role="dialog" aria-label="Ask canvas"
     data-above={prompt.above || undefined} style={{ '--rc-x': `${prompt.x}px`, top: prompt.y }}
@@ -229,10 +282,24 @@ function Prompt({ prompt, previous, onApply, onClose, onPick }) {
       <button type="submit" disabled={!connected || !!pending || !question.trim()}>Send</button>
       <button type="button" aria-label={pending === 'ask' ? 'Cancel request' : 'Close ask canvas'} onClick={onClose}>×</button>
     </div>
-    {(pending || connected === false || (!prompt.target && onPick) || error) && <div className="rc-prompt-meta">
-      {pending && <span role="status">{pending === 'ask' ? 'Updating this page…' : pending === 'connect' ? 'Finish signing in in your browser…' : 'Checking connection…'}</span>}
-      {!pending && connected === false && <button type="button" onClick={connect}>Sign in with ChatGPT</button>}
+    {showMeta && <div className="rc-prompt-meta">
+      {pending && <span role="status">{
+        pending === 'ask' ? 'Updating this page…' :
+        pending === 'connect' ? 'Getting ChatGPT login code…' :
+        pending === 'disconnect' ? 'Disconnecting…' : 'Checking ChatGPT…'
+      }</span>}
+      {showConnect && <>
+        <button type="button" onClick={connect}>Connect ChatGPT</button>
+        {auth?.state === 'expired' && <span role="status">Code expired. Try again.</span>}
+      </>}
+      {showDevice && <div className="rc-device">
+        <span>Enter code <code className="rc-code">{auth.user_code}</code></span>
+        <button type="button" onClick={copyCode}>{copied ? 'Copied' : 'Copy'}</button>
+        <a href={auth.verification_url} target="_blank" rel="noopener noreferrer">Open ChatGPT login ↗</a>
+        <span className="rc-label" role="status">Waiting for approval…</span>
+      </div>}
       {!pending && !prompt.target && onPick && <button type="button" onClick={onPick}>Pick from page</button>}
+      {!pending && connected && <button type="button" className="rc-link-btn" onClick={disconnect}>Disconnect ChatGPT</button>}
       {error && <span role="alert">{error}</span>}
     </div>}
   </form>;
