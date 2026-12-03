@@ -65,29 +65,9 @@ On Vercel, set `PLAN_SECRET` (a random 32+ character string) in project environm
 
 ## Deploy
 
-Production targets Cloudflare Workers Static Assets at **https://goldtozcash.com**.
-Use Node.js 22.18 or newer and authenticate with `npx cf auth login`.
+Production deploys automatically from GitHub (`main`) to **Vercel** at **https://goldtozcash.com** using Node.js 22.18+ (`npm run build` outputs prerendered static files to `dist/`, and `api/canvas/index.js` runs as a Vercel Node.js Function).
 
-```
-npm run build:cloudflare
-npm test
-npx cf deploy --prebuilt --dry-run
-npx cf deploy --prebuilt
-```
-
-`npm run deploy` rebuilds and deploys in one command. `cloudflare.config.ts` fixes
-the target account, Worker, custom domain, trailing slashes and real 404 handling.
-The packaging step copies the complete prerendered `dist/` into Cloudflare Build
-Output; do not use plain `cf build` or `cf deploy`, because their Vite detection
-skips our content and prerender scripts. CLI/build-output versions are pinned
-while Cloudflare's tooling is in beta.
-
-The build generates `_redirects` from the same route registry as `vercel.json`,
-and `public/_headers` preserves content noindex/revalidation and immutable
-asset/card caching. The Vercel configuration remains for the existing deployment
-and host tests; this does not create Git-triggered Cloudflare deployments.
-Editorial release gates in `IMPLEMENTATION-STATUS.md` remain open and are not
-certified by a successful deployment.
+`vercel.json` is generated from `src/routes.js` during `npm run build` (`scripts/prerender.mjs`) and defines `trailingSlash`, permanent redirects, cache/noindex headers, and the `/api/canvas/index.js` function bundle (`public/content/{shell,search-index}.json`). Editorial release gates in `IMPLEMENTATION-STATUS.md` remain open and are not certified by a successful deployment.
 
 ## Ask ChatGPT about a passage
 
